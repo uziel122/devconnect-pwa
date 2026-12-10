@@ -27,13 +27,33 @@
 </head>
 <body class="bg-gray-100 flex flex-col min-h-screen">
 
-    <!-- Header / Top App Bar -->
+    <!-- Encabezado / Top App Bar -->
     <header class="bg-blue-600 text-white p-4 shadow-md sticky top-0 z-10 flex justify-between items-center">
-        <h1 class="text-xl font-bold"><i class="fa-solid fa-code"></i> DevConnect</h1>
-        <button id="btn-sync" class="hover:text-blue-200" title="Sincronizar ahora">
-            <i class="fa-solid fa-rotate"></i>
+        <h1 class="text-xl font-bold flex items-center">
+            <i class="fa-solid fa-code mr-2"></i> DevConnect
+        </h1>
+        <button id="btn-sync" type="button" class="p-2 text-white hover:text-blue-200 focus:outline-none transition-transform" title="Sincronizar ahora">
+            <i id="icono-recargar" class="fa-solid fa-rotate text-lg"></i>
         </button>
     </header>
+
+    <!-- Barra de Búsqueda Desplegable (Oculta por defecto con 'hidden') -->
+    <div id="barra-busqueda" class="bg-white border-b border-gray-200 px-4 py-3 hidden transition-all sticky top-16 z-10">
+        <div class="relative max-w-md mx-auto">
+            <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
+                <i class="fa-solid fa-magnifying-glass"></i>
+            </span>
+            <input
+                type="text"
+                id="input-busqueda"
+                placeholder="Buscar por autor o contenido..."
+                class="w-full pl-10 pr-10 py-2 text-sm bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:bg-white focus:outline-none"
+            >
+            <button id="btn-limpiar-busqueda" type="button" class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 hidden" title="Limpiar búsqueda">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+    </div>
 
     <!-- Área Principal de Contenido (Feed de Publicaciones) -->
     <main class="flex-1 overflow-y-auto p-4 pb-24" id="feed">
@@ -52,32 +72,32 @@
                 Nueva Publicación
             </h2>
             <p class="text-xs text-gray-500 mb-4">Comparte algo con la clase (funciona con o sin conexión).</p>
-            
+
             <form id="form-firestore-test" class="space-y-3">
                 <div>
                     <label for="input-autor" class="block text-xs font-semibold text-gray-600 mb-1">Tu Nombre / Autor:</label>
-                    <input 
-                        type="text" 
-                        id="input-autor" 
-                        placeholder="Ej. Ing. Carlos" 
-                        required 
+                    <input
+                        type="text"
+                        id="input-autor"
+                        placeholder="Ej. Ing. Carlos"
+                        required
                         class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     >
                 </div>
-                
+
                 <div>
                     <label for="input-mensaje" class="block text-xs font-semibold text-gray-600 mb-1">Mensaje:</label>
-                    <textarea 
-                        id="input-mensaje" 
-                        rows="3" 
-                        placeholder="¿Qué estás programando hoy?..." 
-                        required 
+                    <textarea
+                        id="input-mensaje"
+                        rows="3"
+                        placeholder="¿Qué estás programando hoy?..."
+                        required
                         class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     ></textarea>
                 </div>
-                
-                <button 
-                    type="submit" 
+
+                <button
+                    type="submit"
                     id="btn-guardar-firestore"
                     class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition duration-200 shadow flex justify-center items-center"
                 >
@@ -88,29 +108,88 @@
         </div>
     </div>
 
+    <!-- MODAL DE GESTIÓN DE PERFIL DE USUARIO -->
+    <div id="modal-perfil" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-xl p-5 w-full max-w-md border border-gray-100 relative animate-fade-in">
+            <button id="btn-cerrar-perfil" type="button" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-lg">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+            <div class="text-center mb-4">
+                <div id="avatar-perfil" class="w-16 h-16 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-2xl mx-auto mb-2 shadow">
+                    U
+                </div>
+                <h2 class="text-lg font-bold text-gray-800">Mi Perfil</h2>
+                <p class="text-xs text-gray-500">Configura tus datos para tus publicaciones en DevConnect.</p>
+            </div>
+
+            <form id="form-perfil" class="space-y-3">
+                <div>
+                    <label for="perfil-nombre" class="block text-xs font-semibold text-gray-600 mb-1">Nombre Completo:</label>
+                    <input
+                        type="text"
+                        id="perfil-nombre"
+                        placeholder="Ej. Ana Martínez"
+                        required
+                        class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    >
+                </div>
+
+                <div>
+                    <label for="perfil-rol" class="block text-xs font-semibold text-gray-600 mb-1">Rol / Especialidad:</label>
+                    <input
+                        type="text"
+                        id="perfil-rol"
+                        placeholder="Ej. Desarrolladora Frontend PWA"
+                        class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    >
+                </div>
+
+                <div>
+                    <label for="perfil-bio" class="block text-xs font-semibold text-gray-600 mb-1">Biografía Breve:</label>
+                    <textarea
+                        id="perfil-bio"
+                        rows="2"
+                        placeholder="Cuéntanos un poco sobre ti..."
+                        class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    ></textarea>
+                </div>
+
+                <button
+                    type="submit"
+                    id="btn-guardar-perfil"
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition duration-200 shadow flex justify-center items-center"
+                >
+                    <i class="fa-solid fa-floppy-disk mr-2"></i>
+                    Guardar Perfil
+                </button>
+            </form>
+        </div>
+    </div>
+
     <!-- Botón Flotante para nueva publicación (FAB) -->
-    <button id="btn-nuevo-post" class="fixed bottom-20 right-4 bg-blue-600 text-white w-14 h-14 rounded-full shadow-lg text-2xl flex items-center justify-center hover:bg-blue-700 transition z-20">
+    <button id="btn-nuevo-post" type="button" class="fixed bottom-20 right-4 bg-blue-600 text-white w-14 h-14 rounded-full shadow-lg text-2xl flex items-center justify-center hover:bg-blue-700 transition z-20" title="Nueva publicación">
         <i class="fa-solid fa-pen"></i>
     </button>
 
     <!-- Barra de Navegación Inferior (Bottom Navigation) -->
     <nav class="bg-white border-t border-gray-200 fixed bottom-0 w-full flex justify-around p-3 text-gray-500 pb-safe z-10">
-        <a href="#" class="flex flex-col items-center text-blue-600">
+        <a href="#" id="nav-inicio" class="flex flex-col items-center text-blue-600">
             <i class="fa-solid fa-house text-xl mb-1"></i>
             <span class="text-[10px]">Inicio</span>
         </a>
-        <a href="#" class="flex flex-col items-center hover:text-blue-600 transition">
+        <button id="nav-buscar" type="button" class="flex flex-col items-center hover:text-blue-600 transition focus:outline-none">
             <i class="fa-solid fa-magnifying-glass text-xl mb-1"></i>
             <span class="text-[10px]">Buscar</span>
-        </a>
-        <a href="#" class="flex flex-col items-center hover:text-blue-600 transition">
+        </button>
+        <a href="#" id="nav-avisos" class="flex flex-col items-center hover:text-blue-600 transition">
             <i class="fa-regular fa-bell text-xl mb-1"></i>
             <span class="text-[10px]">Avisos</span>
         </a>
-        <a href="#" class="flex flex-col items-center hover:text-blue-600 transition">
+        <button id="nav-perfil" type="button" class="flex flex-col items-center hover:text-blue-600 transition focus:outline-none">
             <i class="fa-regular fa-user text-xl mb-1"></i>
             <span class="text-[10px]">Perfil</span>
-        </a>
+        </button>
     </nav>
 
     <script src="js/app.js"></script>

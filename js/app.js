@@ -1,8 +1,10 @@
 // js/app.js - Lógica del Cliente con Estrategia Offline-First y Background Sync
 
+let postsCache = [];
+
 // 1. Registro del Service Worker
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js')
+    navigator.serviceWorker.register('./sw.js')
         .then(registro => console.log('¡Éxito! Service Worker registrado:', registro))
         .catch(error => console.warn('Error al registrar Service Worker:', error));
 } else {
@@ -24,9 +26,9 @@ function renderizarFeed(posts) {
     posts.forEach(post => {
         const inicial = post.autor ? post.autor.charAt(0).toUpperCase() : '?';
         const tiempo = post.tiempo || 'Reciente';
-        
-        const badgePendiente = post.pendienteSync 
-            ? '<span class="ml-2 text-[10px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-semibold"><i class="fa-solid fa-clock mr-1"></i>Pendiente de red</span>' 
+
+        const badgePendiente = post.pendienteSync
+            ? '<span class="ml-2 text-[10px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-semibold"><i class="fa-solid fa-clock mr-1"></i>Pendiente de red</span>'
             : '';
 
         const tarjetaHTML = `
@@ -57,13 +59,159 @@ async function cargarDesdeIndexedDB() {
     try {
         const postsLocales = await obtenerPosts();
         postsLocales.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-        
-        // ACTUALIZAMOS LA CACHÉ EN MEMORIA
+
         postsCache = postsLocales;
         renderizarFeed(postsCache);
     } catch (error) {
         console.error('[IndexedDB] Error al leer posts locales:', error);
     }
+}
+
+// Lógica de búsqueda y filtrado en el cliente
+function inicializarBuscador() {
+    const navBuscar = document.getElementById('nav-buscar');
+    const barraBusqueda = document.getElementById('barra-busqueda');
+    const inputBusqueda = document.getElementById('input-busqueda');
+    const btnLimpiar = document.getElementById('btn-limpiar-busqueda');
+
+    if (!navBuscar || !barraBusqueda || !inputBusqueda) return;
+
+    navBuscar.addEventListener('click', async () => {
+        const estaOculta = barraBusqueda.classList.contains('hidden');
+
+        if (estaOculta) {
+            barraBusqueda.classList.remove('hidden');
+            inputBusqueda.focus();
+        } else {
+            barraBusqueda.classList.add('hidden');
+            inputBusqueda.value = '';
+            if (btnLimpiar) btnLimpiar.classList.add('hidden');
+
+            if (postsCache.length > 0) {
+                renderizarFeed(postsCache);
+            } else {
+                await cargarDesdeIndexedDB();
+            }
+        }
+    });
+
+    inputBusqueda.addEventListener('input', (e) => {
+        const termino = e.target.value.toLowerCase().trim();
+
+        if (btnLimpiar) {
+            btnLimpiar.classList.toggle('hidden', termino.length === 0);
+        }
+
+        if (!termino) {
+            renderizarFeed(postsCache);
+            return;
+        }
+
+        const filtrados = postsCache.filter(post => {
+            const autor = (post.autor || '').toLowerCase();
+            const contenido = (post.contenido || '').toLowerCase();
+            return autor.includes(termino) || contenido.includes(termino);
+        });
+
+        renderizarFeed(filtrados);
+    });
+
+    if (btnLimpiar) {
+        btnLimpiar.addEventListener('click', () => {
+            inputBusqueda.value = '';
+            btnLimpiar.classList.add('hidden');
+            inputBusqueda.focus();
+            renderizarFeed(postsCache);
+        });
+    }
+}
+
+// Lógica del perfil con persistencia local + Firestore
+function inicializarPerfil() {
+    const navPerfil = document.getElementById('nav-perfil');
+    const modalPerfil = document.getElementById('modal-perfil');
+    const btnCerrarPerfil = document.getElementById('btn-cerrar-perfil');
+    const formPerfil = document.getElementById('form-perfil');
+    const inputNombre = document.getElementById('perfil-nombre');
+    const inputRol = document.getElementById('perfil-rol');
+    const inputBio = document.getElementById('perfil-bio');
+    const avatar = document.getElementById('avatar-perfil');
+    const inputAutorModalPost = document.getElementById('input-autor');
+
+    if (!navPerfil || !modalPerfil || !formPerfil) return;
+
+    function actualizarAvatarVisual(nombre) {
+        if (avatar && nombre) {
+            avatar.textContent = nombre.charAt(0).toUpperCase();
+        }
+    }
+
+    navPerfil.addEventListener('click', async () => {
+        modalPerfil.classList.remove('hidden');
+
+        if (typeof obtenerPerfilLocal === 'function') {
+            const perfilGuardado = await obtenerPerfilLocal();
+            if (perfilGuardado) {
+                inputNombre.value = perfilGuardado.nombre || '';
+                inputRol.value = perfilGuardado.rol || '';
+                inputBio.value = perfilGuardado.bio || '';
+                actualizarAvatarVisual(perfilGuardado.nombre);
+            }
+        }
+    });
+
+    if (btnCerrarPerfil) {
+        btnCerrarPerfil.addEventListener('click', () => modalPerfil.classList.add('hidden'));
+    }
+
+    modalPerfil.addEventListener('click', (e) => {
+        if (e.target === modalPerfil) modalPerfil.classList.add('hidden');
+    });
+
+    formPerfil.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const nombre = inputNombre.value.trim();
+        const rol = inputRol.value.trim();
+        const bio = inputBio.value.trim();
+        if (!nombre) return;
+
+        const datosPerfil = {
+            id: 'usuario_activo',
+            nombre,
+            rol,
+            bio,
+            actualizado: new Date().toISOString()
+        };
+
+        if (typeof guardarPerfilLocal === 'function') {
+            await guardarPerfilLocal(datosPerfil);
+        }
+        actualizarAvatarVisual(nombre);
+
+        if (inputAutorModalPost) {
+            inputAutorModalPost.value = nombre;
+        }
+
+        if (navigator.onLine && typeof dbFirestore !== 'undefined') {
+            try {
+                await dbFirestore.collection('perfiles').doc('usuario_activo').set({
+                    nombre,
+                    rol,
+                    bio,
+                    fechaActualizacion: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                console.log('[Firestore] Perfil sincronizado exitosamente en la nube.');
+            } catch (err) {
+                console.warn('[Firestore] Error al sincronizar perfil en la nube:', err);
+            }
+        } else {
+            console.log('[App] Guardado solo en local (modo offline).');
+        }
+
+        modalPerfil.classList.add('hidden');
+        alert('¡Perfil actualizado con éxito!');
+    });
 }
 
 // 3. Inicialización del DOM y Flujo Online / Offline
@@ -77,11 +225,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const inputMensaje = document.getElementById('input-mensaje');
     const btnGuardar = document.getElementById('btn-guardar-firestore');
 
-    // Apertura y Cierre del Modal
     if (btnNuevoPost && modalPost) {
         btnNuevoPost.addEventListener('click', () => {
             modalPost.classList.remove('hidden');
-            inputAutor.focus();
+            inputAutor?.focus();
         });
     }
 
@@ -95,7 +242,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Botón superior para forzar manualmente Background Sync
     if (btnSyncManual) {
         btnSyncManual.addEventListener('click', async () => {
             if ('serviceWorker' in navigator && 'SyncManager' in window) {
@@ -103,15 +249,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 await swReg.sync.register('sync-firebase-posts');
                 alert('Sincronización en segundo plano solicitada.');
             } else {
-                cargarDesdeIndexedDB();
+                await cargarDesdeIndexedDB();
             }
         });
     }
 
-    // PASO A: Renderizamos inmediatamente el contenido local
+    inicializarBuscador();
+    inicializarPerfil();
+
+    // Renderizamos inmediatamente el contenido local
     cargarDesdeIndexedDB();
 
-    // PASO B: Envío con estrategia Offline-First y Timeout de 3 segundos
+    // Envío con estrategia Offline-First y Timeout de 3 segundos
     if (formTest) {
         formTest.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -128,7 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const postLocal = {
                 id: postId,
-                autor: autor,
+                autor,
                 contenido: mensaje,
                 tiempo: ahora.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 timestamp: ahora.getTime(),
@@ -137,13 +286,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const postParaCola = {
                 id: postId,
-                autor: autor,
+                autor,
                 contenido: mensaje,
                 fecha: ahora.toISOString()
             };
 
             try {
-                // 1. Guardamos SIEMPRE primero en IndexedDB ('posts' y 'sync-posts')
                 await guardarPost(postLocal);
                 await guardarEnColaSync(postParaCola);
                 await cargarDesdeIndexedDB();
@@ -151,10 +299,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 inputMensaje.value = '';
                 modalPost.classList.add('hidden');
 
-                // 2. Intentamos subir a Firestore con límite de 3 segundos
                 if (navigator.onLine && typeof dbFirestore !== 'undefined') {
                     const envioFirestore = dbFirestore.collection('posts').add({
-                        autor: autor,
+                        autor,
                         contenido: mensaje,
                         fecha: firebase.firestore.FieldValue.serverTimestamp()
                     });
@@ -165,7 +312,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     await Promise.race([envioFirestore, timeoutRed]);
 
-                    // Si se completó dentro de los 3s, se subió exitosamente:
                     await eliminarPost(postId);
                     await eliminarDeColaSync(postId);
                     console.log('[App] Publicado online con éxito.');
@@ -187,7 +333,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // PASO C: Escucha en tiempo real de Cloud Firestore y actualización de IndexedDB
+    // Escucha en tiempo real de Cloud Firestore y actualización de IndexedDB
     function activarEscuchaEnTiempoReal() {
         if (typeof dbFirestore === 'undefined') return;
 
@@ -219,7 +365,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     });
                 }
 
-                // Conservamos en pantalla los posts que sigan pendientes en la cola
                 const pendientes = await obtenerColaSync();
                 const postsPendientesFormateados = pendientes.map(p => ({
                     id: p.id,
@@ -237,9 +382,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 for (const item of feedCompleto) {
                     await guardarPost(item);
                 }
-                // ACTUALIZAMOS LA CACHÉ EN MEMORIA
-                postsCache = feedCompleto;
 
+                postsCache = feedCompleto;
                 renderizarFeed(feedCompleto);
             }, (error) => {
                 console.warn('[Firestore] Modo offline o error de lectura, usando IndexedDB:', error);
